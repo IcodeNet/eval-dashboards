@@ -1,0 +1,44 @@
+name: PR Title Lint
+
+permissions:
+  contents: read
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  lint-title:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate PR title follows Conventional Commits
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          echo "Validating PR title: $PR_TITLE"
+          PATTERN='^(\[[^][]+\][[:space:]]*)*(feat|fix|docs|style|refactor|perf|test|build|ci|chore)(\([^)]+\))?:[[:space:]].+$'
+          if [[ ! "$PR_TITLE" =~ $PATTERN ]]; then
+            echo "Invalid PR title format."
+            echo "Expected: optional [ticket]/[initials] prefix + conventional commit type."
+            echo "Examples:"
+            echo "  feat: add semantic release workflow"
+            echo "  [AB#1234] [XY] fix(ci): update node matrix"
+            exit 1
+          fi
+          echo "PR title format is valid."
+
+  lint-description:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - name: Validate description against the repository PR template
+        run: node scripts/verify-pr-description.mjs

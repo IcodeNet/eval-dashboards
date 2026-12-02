@@ -1,0 +1,122 @@
+{
+  "name": "@icodenet/eval-dashboards",
+  "version": "0.11.0",
+  "description": "Beautiful, themeable HTML dashboards, quality gates, and publishing for AI agent eval runs.",
+  "type": "module",
+  "author": "iCode.net Limited (https://icode.net)",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/IcodeNet/eval-dashboards.git"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./schemas/eval-report-v1.schema.json": "./schemas/eval-report-v1.schema.json",
+    "./package.json": "./package.json"
+  },
+  "bin": {
+    "eval-dashboards": "dist/cli/index.js",
+    "evd": "dist/cli/index.js"
+  },
+  "files": [
+    "dist",
+    "schemas",
+    "README.md",
+    "docs",
+    "skills/eval-dashboards-adopt/SKILL.md",
+    "examples/**/*.md",
+    "examples/basic-json/*.json",
+    "examples/calibration-minimum-sample/*.json",
+    "examples/calibration-class-labels/*.json",
+    "examples/baseline-version-keys/*.json",
+    "examples/agent-quality-preset/**",
+    "examples/llm-agent-evals/*.ts",
+    "examples/vitest-evals/*.ts",
+    "examples/jest-custom-reporter/*.ts",
+    "examples/github-actions/*.yml",
+    "examples/azure-devops/*.yml",
+    "examples/benchmark-packs/*.json",
+    "examples/report-power-artifacts/**"
+  ],
+  "scripts": {
+    "assets:regenerate": "tsx scripts/regenerate-release-assets.ts",
+    "assets:verify": "tsx scripts/verify-release-assets.ts",
+    "a11y:verify": "tsx scripts/verify-report-a11y.ts",
+    "artifacts:report-power": "./scripts/generate-report-power-artifacts.sh",
+    "build": "tsup",
+    "cli": "node dist/cli/index.js",
+    "cli:dev": "tsx src/cli/index.ts",
+    "dev": "tsx src/cli/index.ts",
+    "example:llm-agent-evals": "tsx examples/llm-agent-evals/run-local-agent-evals.ts",
+    "example:llm-agent-report": "pnpm example:llm-agent-evals && pnpm dev report --input=examples/llm-agent-evals/.evals_output --reporter=html --reporter=text --report-dir=eval-report",
+    "example:financial-domain-ollama-evals": "tsx examples/financial-domain-ollama-evals/run-financial-domain-evals.ts",
+    "example:financial-domain-ollama-report": "pnpm example:financial-domain-ollama-evals && pnpm dev report --input=examples/financial-domain-ollama-evals/.evals_output --reporter=html --reporter=text --report-dir=eval-report",
+    "prepare": "node -e \"const fs=require('fs'); if (!fs.existsSync('.git')) { console.log('skip lefthook install (no .git)'); process.exit(0); } try { require('child_process').execSync('lefthook install', { stdio: 'inherit' }); } catch (error) { console.warn('skip lefthook install (optional binary unavailable):', error && error.message ? error.message : error); }\"",
+    "prepack": "pnpm build",
+    "release:prepare": "pnpm check && pnpm assets:verify",
+    "schema:generate": "tsx scripts/sync-eval-report-v1-schema.ts",
+    "schema:check": "pnpm schema:generate && git diff --exit-code -- schemas/eval-report-v1.schema.json",
+    "verify:cli": "./scripts/verify-cli-init-and-completion.sh",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit",
+    "check": "pnpm typecheck && pnpm test && pnpm teach:verify && pnpm docs:flags && pnpm build && pnpm test:commit-hooks",
+    "teach:verify": "tsx scripts/verify-teaching-docs.ts",
+    "docs:build": "pnpm --filter @icodenet/eval-dashboards-docs-site build",
+    "docs:check": "node docs-site/scripts/check-site.mjs docs-site/dist",
+    "docs:flags": "tsx scripts/verify-flag-docs.ts",
+    "verify:package": "node scripts/verify-packed-package.mjs",
+    "test:commit-hooks": "node --test scripts/commit-evidence.test.mjs",
+    "quality:record": "node scripts/commit-evidence.mjs check",
+    "quality:review": "node scripts/commit-evidence.mjs review",
+    "quality:verify": "node scripts/commit-evidence.mjs verify",
+    "audit:ci": "pnpm audit --audit-level=high",
+    "test:hosted-db": "node --test scripts/hosted-db.test.mjs"
+  },
+  "keywords": [
+    "evals",
+    "evaluation",
+    "reports",
+    "llm-evals",
+    "testing",
+    "quality-gates",
+    "ci-gate",
+    "agent-eval",
+    "github-actions",
+    "artifact-schema",
+    "eval-report",
+    "llm-observability"
+  ],
+  "homepage": "https://github.com/IcodeNet/eval-dashboards#readme",
+  "license": "MIT",
+  "publishConfig": {
+    "access": "public"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "devDependencies": {
+    "@commitlint/cli": "^21.0.0",
+    "@commitlint/config-conventional": "^21.0.0",
+    "@types/node": "^26.0.0",
+    "axe-core": "4.14.0",
+    "lefthook": "^2.0.0",
+    "playwright": "^1.55.0",
+    "tsup": "^9.0.0",
+    "tsx": "^4.21.0",
+    "typescript": "^5.9.0",
+    "vitest": "^5.0.0"
+  },
+  "dependencies": {
+    "@octokit/rest": "^21.1.1"
+  },
+  "packageManager": "pnpm@12.21.0+sha512.66fd8278ee28935ce951792d34367ff3af5c432a2756445823029533835b8da529bbe0be5130afd56ed0713fb8789e47bad82d93bd5ae2fe54b15562d6276ef0",
+  "optionalDependencies": {
+    "nodemailer": "^10.0.9"
+  }
+}

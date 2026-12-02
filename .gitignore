@@ -1,0 +1,39 @@
+node_modules/
+dist/
+coverage/
+*.log
+
+# Generated report output
+eval-report/
+eval-report-dark/
+published-eval-report/
+.evals_output/
+
+# Example scratch output
+examples/screenshot-fixture/
+examples/**/.evals_output/
+examples/**/report*/
+examples/**/dist/
+
+# Tracked example fixtures (must survive the rules above)
+!examples/report-power-artifacts/
+!examples/report-power-artifacts/**
+!examples/report-power-artifacts/.evals_output/
+!examples/report-power-artifacts/.evals_output/**
+!examples/diagnose-a-red-run/
+!examples/diagnose-a-red-run/**
+!examples/diagnose-a-red-run/.evals_output/
+!examples/diagnose-a-red-run/.evals_output/**
+
+# Local tooling scratch
+eval-reports.code-workspace
+.tmp/
+.hermes/
+
+# Astro generated files
+docs-site/.astro/
+
+# VHS tutorial recordings and installation workspace
+docs/tutorials/vhs/*.gif
+docs/tutorials/vhs/*.mp4
+docs/tutorials/vhs/eval-demo/

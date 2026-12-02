@@ -1,0 +1,36 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:recommended"
+  ],
+  "schedule": [
+    "before 6am on monday"
+  ],
+  "timezone": "Europe/London",
+  "prConcurrentLimit": 3,
+  "packageRules": [
+    {
+      "description": "One weekly PR for all non-major updates, so CI runs once",
+      "matchUpdateTypes": [
+        "minor",
+        "patch"
+      ],
+      "groupName": "all non-major dependencies"
+    },
+    {
+      "description": "Keep GitHub Actions bumps in their own weekly PR",
+      "matchManagers": [
+        "github-actions"
+      ],
+      "groupName": "github actions"
+    },
+    {
+      "description": "Keep pnpm package-manager and workflow pins in the same reviewed update",
+      "matchDepNames": [
+        "pnpm"
+      ],
+      "groupName": "pnpm across package and workflows"
+    }
+  ],
+  "prBodyTemplate": "## What issue does this solve?\n\nThe project still uses the older package versions listed below. This PR proposes newer versions for review. An update alone does not prove that a bug has been fixed.\n\n## Example of the problem\n\nA developer follows the repository setup instructions and gets the current versions in the table. After this change, the same setup uses the proposed versions. We need to check that installation, tests and examples still work.\n\n## Proposal and solution\n\nUpdate the package versions and the lockfile, which records the exact versions to install. If the same tool is used in several workflows, keep those versions aligned. Run the required checks before merging.\n\n## Why this is better\n\nReviewers can see the exact changes together and check whether the project still works with them. Claims about speed or security need their own evidence.\n\n## Before and after\n\nThe table shows each current version and its proposed replacement:\n\n{{{table}}}\n\n## Evidence and results\n\nThe version files show what changed. Review the current CI results and raw logs, then record the observed test results before merging. This description generator does not establish that the updated packages work in this project.\n\n{{{warnings}}}\n{{{notes}}}\n\n## How to use it in everyday work\n\nAfter merge, follow the repository setup instructions and run `pnpm install --frozen-lockfile`. Run the usual checks. Keep related setup instructions and workflows in sync. A package update does not itself authorize a release or deployment.\n\n{{{controls}}}\n{{{footer}}}\n"
+}

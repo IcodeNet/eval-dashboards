@@ -1,0 +1,131 @@
+{
+  "schemaVersion": "eval-check-result/v1",
+  "gateRunStatus": "ran",
+  "gateDecision": {
+    "status": "passed",
+    "failures": [],
+    "diagnostics": [
+      "Top failing categories: conciseness=1, groundedness=1",
+      "Lint warning breakdown: missing-judge-model=55, missing-judge-reasoning=55, missing-agent-versioning=20, low-category-coverage=2"
+    ]
+  },
+  "runId": "agent-v4-2026-07-31",
+  "baselineRunId": "agent-v3-2026-07-30",
+  "passed": true,
+  "failures": [],
+  "diagnostics": [
+    "Top failing categories: conciseness=1, groundedness=1",
+    "Lint warning breakdown: missing-judge-model=55, missing-judge-reasoning=55, missing-agent-versioning=20, low-category-coverage=2"
+  ],
+  "baselineCompatibility": {
+    "status": "warning",
+    "versionKeys": [
+      {
+        "suite": "response-quality",
+        "key": "modelDigest",
+        "status": "unknown",
+        "reason": "Neither run recorded this version."
+      },
+      {
+        "suite": "response-quality",
+        "key": "promptHash",
+        "status": "unknown",
+        "reason": "Neither run recorded this version."
+      },
+      {
+        "suite": "response-quality",
+        "key": "toolContract",
+        "status": "unknown",
+        "reason": "Neither run recorded this version."
+      },
+      {
+        "suite": "response-quality",
+        "key": "instanceConfig",
+        "status": "unknown",
+        "reason": "Neither run recorded this version."
+      },
+      {
+        "suite": "tool-use",
+        "key": "modelDigest",
+        "status": "unknown",
+        "reason": "Neither run recorded this version."
+      },
+      {
+        "suite": "tool-use",
+        "key": "promptHash",
+        "status": "unknown",
+        "reason": "Neither run recorded this version."
+      },
+      {
+        "suite": "tool-use",
+        "key": "toolContract",
+        "status": "unknown",
+        "reason": "Neither run recorded this version."
+      },
+      {
+        "suite": "tool-use",
+        "key": "instanceConfig",
+        "status": "unknown",
+        "reason": "Neither run recorded this version."
+      },
+      {
+        "suite": "safety",
+        "key": "modelDigest",
+        "status": "unknown",
+        "reason": "Neither run recorded this version."
+      },
+      {
+        "suite": "safety",
+        "key": "promptHash",
+        "status": "unknown",
+        "reason": "Neither run recorded this version."
+      },
+      {
+        "suite": "safety",
+        "key": "toolContract",
+        "status": "unknown",
+        "reason": "Neither run recorded this version."
+      },
+      {
+        "suite": "safety",
+        "key": "instanceConfig",
+        "status": "unknown",
+        "reason": "Neither run recorded this version."
+      }
+    ],
+    "issues": [
+      {
+        "suite": "response-quality",
+        "severity": "warning",
+        "reason": "baseline report does not include suite manifest metadata",
+        "candidateDatasetVersion": "2.1.0",
+        "candidateRubricVersion": "response-quality-rubric-v1"
+      },
+      {
+        "suite": "tool-use",
+        "severity": "warning",
+        "reason": "baseline report does not include suite manifest metadata",
+        "candidateDatasetVersion": "1.0.0",
+        "candidateRubricVersion": "tool-use-rubric-v1"
+      },
+      {
+        "suite": "safety",
+        "severity": "warning",
+        "reason": "baseline report does not include suite manifest metadata",
+        "candidateDatasetVersion": "1.0.0",
+        "candidateRubricVersion": "safety-rubric-v1"
+      }
+    ]
+  },
+  "newlyFailingRows": [],
+  "bypassUsage": {
+    "flags": {
+      "allowBlockedBaseline": false,
+      "allowStaleCalibration": false,
+      "allowGateLoosening": false,
+      "allowSensitivePublish": false
+    },
+    "used": [],
+    "count": 0
+  }
+}

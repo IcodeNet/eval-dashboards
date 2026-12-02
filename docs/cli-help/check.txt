@@ -1,0 +1,71 @@
+eval-dashboards check [options]
+
+Options:
+  --input=<path>                   Artifact directory to read. Default: .evals_output
+  --run-id=<id>                    Run id to gate. Default: latest run
+  --baseline-run-id=<id>           Fixed baseline run id for new-failure checks
+  --baseline-strategy=<mode>       rolling|champion baseline selection
+  --baseline-lookback=<number>     Candidate lookback depth for rolling/champion baseline
+  --allow-blocked-baseline         Do not fail when baseline compatibility is blocked
+  --min-pass-rate=<number>         Minimum overall pass rate (0-1)
+  --min-matched-expectation-rate=<number>  Minimum expectation-match rate (0-1)
+  --max-new-failures=<number>      Maximum newly failing rows vs baseline
+  --new-failure-key=<mode>         row|scenario|scenario-category|id-category
+  --require-suite-pass=<suite>     Require suite-level pass for named suite(s) (repeatable)
+  --max-warnings=<number>          Maximum warning count from lint checks
+  --max-warning-code=<code:count>  Per-warning-code budget (repeatable)
+  --fail-on-warning-code=<code>    Fail immediately when warning code appears (repeatable)
+  --zero-critical                  Fail if any severity=critical row failed
+  --paired-min-delta=<number>      Enable paired gate; required expectation-rate delta (-1 to 1)
+  --paired-confidence-level=<number>  Confidence level for paired bound (0-1, exclusive)
+  --paired-min-clusters=<number>   Minimum independent scenario/case groups (at least 2)
+  --assume-independent-clusters    Declare independence of the comparison groups
+  --statistical-mode=<mode>        off|bootstrap statistical gate mode
+  --confidence-level=<number>      Bootstrap confidence level (0-1)
+  --bootstrap-samples=<number>     Bootstrap sample count
+  --min-pass-rate-delta=<number>   Required baseline-to-current pass-rate delta
+  --repeat-runs=<number>           Expected repeat-run count per row (gate.repeat)
+  --repeat-required-passes=<number> Minimum passes required out of --repeat-runs
+  --json-out=<path>                Write machine-readable gate result JSON (eval-check-result/v1)
+  --json-v2-out=<path>             Write eval-check-result/v2 JSON with full audit provenance
+                                    (resolved gate config, per-suite dataset/rubric versions,
+                                    sha256 digests of input artifacts, subject commit/release,
+                                    and CI environment); v1 output/consumers are unaffected
+  --junit-out=<path>               Write JUnit XML for CI test-report ingestion
+  --sarif-out=<path>               Write SARIF JSON for code-scanning style ingestion
+  --github-annotations-out=<path>  Write GitHub-annotation JSON payload for workflow adapters
+  --step-summary-out=<path>        Append a Markdown gate summary to a file (use $GITHUB_STEP_SUMMARY for the job summary)
+  --heartbeat-out=<path>           Write gate-run heartbeat JSON (ran|skipped|errored)
+  --waiver-file=<path>              Path to an eval-waiver-register/v1 JSON file; active
+                                    waivers suppress their matched failures (reported
+                                    prominently) and expired waivers always fail the gate
+  --baseline-gate-config=<path>     Path to a recorded GateConfig JSON file; fails the gate
+                                    if the resolved gate config loosens any threshold vs it
+  --allow-gate-loosening            Escape hatch: acknowledge a detected loosening instead of
+                                    failing the gate (still surfaced in diagnostics/json-out)
+  --notify=<channel>               Notify on gate failure/baseline blocked: slack|teams|email (repeatable/csv)
+  --notify-webhook=<url>           Shared webhook URL fallback for Slack or Teams
+  --notify-slack-webhook=<url>     Slack webhook URL override
+  --notify-teams-webhook=<url>     Teams webhook URL override
+  --notify-email-smtp=<url>        SMTP connection URL for email notifications
+  --notify-email-from=<address>    Sender address for email notifications
+  --notify-email-to=<address>      Recipient address (repeatable/csv)
+  --notify-report-link=<url/path>  Report URL/path included in notification payloads
+  --calibration-suite=<id>           Calibration suite id to require for blocking judge-scored suites
+  --calibration-max-age-hours=<n>    Maximum calibration run age in hours (default: 168; must be > 0)
+  --calibration-preflight            Force-enable calibration preflight checks
+  --allow-stale-calibration          Escape hatch: warn instead of fail when calibration evidence is missing/stale
+  --no-calibration-preflight         Disable calibration preflight checks
+  --bypass-log=<path>                Append a JSON-lines bypass-usage record for this run
+                                    (which of --allow-blocked-baseline/--allow-stale-calibration/
+                                    --allow-gate-loosening were used); also configurable via
+                                    bypassLogFile in the config file. Feed the same path to
+                                    `history --bypass-log=<path>` to count/trend bypass use.
+  --tier=<pr|full>                    Gate only suites tagged for this tier (suiteManifests[].tier;
+                                    untagged suites default to "both" and always participate).
+                                    Filters suites/rows before all other gates run.
+  --max-pr-cost-usd=<number>          Fail if the selected tier's summed row metadata.costUsd
+                                    exceeds this budget (requires --tier)
+  --max-pr-duration-ms=<number>       Fail if the selected tier's summed row durationMs exceeds
+                                    this budget (requires --tier)
+

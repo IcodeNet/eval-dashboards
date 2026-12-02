@@ -1,0 +1,66 @@
+name: Composite action smoke test
+
+permissions:
+  contents: read
+
+on:
+  push:
+    branches: [main]
+  # Includes stacked PRs whose base is another feature branch.
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  composite-action:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          version: 12.21.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build and pack package (so the action can install it locally)
+        id: pack
+        run: |
+          pnpm build
+          out_dir="$(mktemp -d)"
+          pnpm pack --pack-destination "$out_dir"
+          tgz="$(ls "$out_dir"/*.tgz)"
+          echo "tarball=$tgz" >> "$GITHUB_OUTPUT"
+
+      - name: Run eval-dashboards composite action (local ./ path)
+        id: eval
+        # examples/basic-json intentionally contains one failing row so the
+        # composite action's "gate failed" path gets smoke-tested too; a
+        # non-zero exit here is an expected outcome, not a CI failure.
+        continue-on-error: true
+        uses: ./
+        with:
+          input-dir: examples/basic-json
+          output-dir: eval-report
+          min-pass-rate: '0'
+          max-new-failures: ''
+          zero-critical: 'false'
+          package-spec: ${{ steps.pack.outputs.tarball }}
+
+      - name: Assert action outputs
+        run: |
+          echo "passed=${{ steps.eval.outputs.passed }}"
+          test "${{ steps.eval.outputs.passed }}" = "true" || test "${{ steps.eval.outputs.passed }}" = "false"
+          test -f eval-report/index.html
+          test -f eval-report/check-result.json

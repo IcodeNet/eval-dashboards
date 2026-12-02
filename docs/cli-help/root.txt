@@ -1,0 +1,28 @@
+eval-dashboards <command>
+
+Commands:
+  report   Generate HTML dashboards from eval-report/v1 artifacts (use --profile=guardrail for attack-focused triage).
+  report-index  Generate grouped multi-report HTML index from discovered artifacts.
+  lint     Run fast semantic/taxonomy preflight checks on artifacts.
+  check    Enforce eval quality gates.
+  merge    Merge discovered reports into one JSON file.
+  history  Build history JSON from discovered reports.
+  history-convert  Copy run history between history.json and a SQLite file.
+  history-report  Render a static long-range trend page from stored history.
+  publish  Publish or dry-run publish for a static dashboard.
+  teach    Guided eval onboarding walkthrough (alias of init --preset=agent-quality --teach).
+  init     Print starter config or scaffold preset files.
+  completion  Print shell completion script for bash/zsh/fish.
+  import   Convert third-party eval output JSON into eval-report/v1.
+  adjudicate  Export unresolved rows for human review and merge reviewed verdicts back.
+  sign     Hash and detached-sign a check-result artifact (cosign keyless in CI).
+  verify   Re-validate a check-result artifact's digest and detached signature.
+  heartbeat-verify  Assert a fresh gate-run heartbeat exists for a release subject (scheduled check).
+  org-rollup  Render one static HTML overview from N published per-repo history.json artifacts.
+  evidence-export  Bundle a report, check result, waivers, and signature into one evidence file.
+  evidence-verify   Independently re-validate a previously produced evidence bundle.
+  schema   Print the bundled eval-report/v1 JSON Schema (Draft 7) to stdout.
+
+Options:
+  --version, -v  Print the installed version.
+

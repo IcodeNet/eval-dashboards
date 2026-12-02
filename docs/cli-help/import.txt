@@ -1,0 +1,19 @@
+eval-dashboards import --from=<source> --input=<path> [options]
+
+Options:
+  --from=<source>          Import source: promptfoo|deepeval|agentevals|langsmith|ragas|langfuse|phoenix|braintrust|openai-evals|eval-ai-library|inspect-ai|otel-genai|openevals|oaievals.
+                           openevals is accepted as an alias for agentevals.
+                           inspect is accepted as an alias for inspect-ai.
+                           oaievals, oaieval, and openai-eval are accepted aliases for openai-evals.
+  --input=<path>           Source JSON/JSONL path to convert.
+  --out=<path>             Output eval-report/v1 file path.
+                           Default: .evals_output/import-<source>.json
+  --suite=<name>           Fallback suite name when source data has no suite.
+                           Default: <source>-import
+  --case-id-attribute=<key>
+                           otel-genai only. Attribute holding a stable case id
+                           (read from the event or log record, then the span
+                           for span events, then the resource).
+                           Row ids become <caseId>:<metric> and stay stable
+                           across runs. Every event must carry it.
+

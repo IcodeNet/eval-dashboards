@@ -1,0 +1,58 @@
+eval-dashboards publish [options]
+
+Options:
+  --input=<path>           Artifact directory to read. Default: .evals_output
+  --report-dir=<path>      Generated report directory. Default: eval-report
+  --target=<name>          Publish target: dir|github-pages|azure-static-webapp|azure-storage|github-pr-comment
+  --out-dir=<path>         Output directory for --target=dir. Default: published-eval-report
+  --dry-run                Preview target actions without writing remote state
+  --redact                 Strip sensitive evidence text (prompts, outputs, judge/agent reasoning,
+                           tool call args/results, questions) before rendering and publishing;
+                           only the public tier (ids, counts, rates, categories, severities,
+                           verdicts, versions) is emitted.
+  --allow-sensitive-publish  Override the publish preflight hard-fail that triggers when
+                           unredacted sensitive evidence fields are present in the payload.
+                           Use of this override is always recorded in publish-run-record.json.
+  --bypass-log=<path>      Append a JSON-lines bypass-usage record when --allow-sensitive-publish
+                           was actually needed (i.e. sensitive fields were present); also
+                           configurable via bypassLogFile in the config file.
+
+Publish preflight:
+  Publishing fails (exit code 2) when the report being published still contains
+  sensitive evidence fields (question, input, output, expected, reason,
+  judgeReasoning, agentReasoning, groundTruthAnnotation, turn content, tool
+  call results) and --allow-sensitive-publish was not passed. Pass --redact to
+  strip these fields, or pass --allow-sensitive-publish to publish anyway.
+
+GitHub Pages target options:
+  --repo=<owner/repo>      Required for --target=github-pages
+  --branch=<name>          Target branch. Default: gh-pages
+  --token=<token>          Optional GitHub token override (else uses GITHUB_TOKEN)
+
+Azure Static Web App target options:
+  --app-name=<name>        Required for --target=azure-static-webapp
+
+Azure Storage target options:
+  --account=<name>         Required for --target=azure-storage
+  --container=<name>       Blob container. Default: $web
+
+GitHub PR-comment target options:
+  --pr-number=<n>          PR number to comment on. Falls back to GITHUB_EVENT_PATH
+                           (pull_request/pull_request_target payload) or PR_NUMBER env var.
+  --comment-marker=<text>  Hidden HTML-comment marker used to find and update the same
+                           comment on repeat runs instead of creating duplicates.
+                           Default: "<!-- eval-dashboards:pr-comment -->"
+  Requires --repo=<owner/repo>. Posts the markdown-summary reporter output
+  (report-dir/summary.md) as the comment body. Dry-run by default outside CI
+  (no GITHUB_ACTIONS/CI env). Requires GITHUB_TOKEN with `pull-requests: write`
+  permission. Never logs the token.
+
+  Example GitHub Actions step:
+    permissions:
+      pull-requests: write
+    steps:
+      - run: npx eval-dashboards publish --input=.evals_output --report-dir=eval-report \
+              --target=github-pr-comment --repo=${{ github.repository }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
