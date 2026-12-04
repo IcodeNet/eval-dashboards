@@ -138,9 +138,13 @@ unless a threshold is explicitly configured. Optional `minJudgeKappa` (also
 degenerate kappa fails a blocking bar instead of becoming a fabricated score.
 
 A blocking `minJudgeAgreementRate` or
-`maxJudgeDisagreementRate` threshold requires at least one row with both
-`judgeVerdict` and `groundTruthVerdict`. One-sided labels do not count. With no
-paired verdicts, the gate fails and names the missing labelled evidence.
+`maxJudgeDisagreementRate` threshold requires at least one row with both the
+judge's and the person's decision. Pass/Fail suites use `judgeVerdict` and
+`groundTruthVerdict`. A suite declaring `labelScale` instead uses valid
+`judgeLabel` and `groundTruthLabel` values; see
+[agreement over named labels](#agreement-over-named-labels). One-sided labels
+do not count. With no matching decision pairs, the gate fails and names the
+missing labelled evidence.
 
 `maxAxisScoreDelta` requires at least one axis scored by both judge and human
 on the same row. Disjoint axis names are not matching evidence. Paired scores
@@ -369,7 +373,7 @@ Mandatory calibration preflight for judge-scored suites:
 
 - Applies when the current artifact includes the configured calibration suite manifest (default: `judge-calibration`), or when force-enabled via `--calibration-preflight` / `gates.calibration.enabled: true`.
 - Runs on judge-scored suites in the current artifact (`llm-judge` / `human-labelled-calibration` graders), excluding the calibration suite id itself.
-- Check requires a calibration evidence run within the recency window with paired `judgeVerdict` and `groundTruthVerdict` for the matching `judgeModel`.
+- Check requires a calibration evidence run within the recency window for the matching `judgeModel`. Each example needs both `judgeVerdict` and `groundTruthVerdict`, or both `judgeLabel` and `groundTruthLabel` when the suite declares `labelScale`.
 - The evidence suite must declare `minJudgeAgreementRate`, `maxJudgeDisagreementRate` or `minJudgeKappa` (supported aliases also work). A generic `passRate` or an axis-delta bar alone does not qualify. Missing, unavailable or failed agreement bars do not qualify.
 - Recompute the calibration suite's declared thresholds from the matching judge's rows. Other judges cannot improve its measured agreement, and stored pass flags or aggregate counts cannot replace the labels. Even a report-only calibration suite must meet its bars to qualify as preflight evidence; its normal report-only gate behavior is unchanged.
 - Rubric matching is evaluated against the calibration suite rubric contract (`judge-calibration`), not each target suite manifest rubric.

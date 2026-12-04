@@ -1,6 +1,6 @@
 # Check whether an AI judge agrees with people
 
-An AI judge is a model that marks an answer as passing or failing. This view
+An AI judge is a model that reviews and labels an answer. This view
 compares its decisions with a person's reviewed answers.
 
 ## Start with the mistake
@@ -99,8 +99,9 @@ means Fail. Two Fail decisions count as agreement.
 
 Category groups use `groundTruthCategory`, supplied with the person's review.
 Missing category or judge names remain unknown. Failure categories in
-`row.category` are kept separate from these answer choices. Support for more
-than two answer choices is a later roadmap item.
+`row.category` are kept separate from these answer choices. The Pass/Fail
+calculations in this section use two boolean verdicts. For more than two answer
+choices, see [named-label agreement below](#when-pass-and-fail-hide-useful-distinctions).
 
 The public types are `CalibrationAgreement` and `CalibrationSummary`.
 `kappaStatus` is `defined`, `no-pairs` for missing comparisons, or `degenerate`
