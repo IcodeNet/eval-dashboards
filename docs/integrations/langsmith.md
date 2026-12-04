@@ -19,7 +19,7 @@ The adapter accepts:
 - JSON array of runs, or object with `runs[]`, `data[]`, or `results[]`
 - pass/fail evidence from any of:
   - `pass` / `passed` / `success` booleans
-  - `status` (`error|failed|failure` => fail; `success|succeeded|completed|ok` => pass only when no boolean verdict, feedback verdict, or numeric score is available)
+  - `status` (`error|failed|failure|cancelled|canceled|interrupted|aborted` => fail; `success|succeeded|completed|ok` => pass only when no boolean verdict, feedback verdict, or numeric score is available)
   - `error` present => fail
   - numeric `score` or feedback/feedback-stats numeric scores (>= 0.5 => pass); when an export contains multiple numeric feedback metrics, the lowest score determines the row verdict so a later failing metric cannot be hidden by container order
 
@@ -35,6 +35,7 @@ The adapter accepts:
 - `category` from `metadata.category` or first feedback key
 - `durationMs` from `latency_ms` / `latencyMs`
 - `metadata.provenance.sourceRef = "langsmith"`
+- failed status-only rows get a default reason (`LangSmith run status: <status>`) so aborted runs remain visible in gates and reports
 
 ## Verification loop
 

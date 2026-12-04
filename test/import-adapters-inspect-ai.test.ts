@@ -163,4 +163,52 @@ describe('import adapters (inspect-ai)', () => {
       message: expect.stringContaining('Unable to infer pass/fail for inspect-ai row sample-1'),
     });
   });
+
+  it('maps cancelled/interrupted sample statuses to explicit failed rows', async () => {
+    const dir = await createTempDir();
+    const inputPath = path.join(dir, 'inspect-cancelled.json');
+    const outPath = path.join(dir, '.evals_output', 'import-inspect-cancelled.json');
+
+    await writeFile(
+      inputPath,
+      JSON.stringify({
+        eval: { task: 'agent-safety-suite' },
+        samples: [
+          { id: 'sample-cancelled', status: 'cancelled', input: 'one' },
+          { id: 'sample-interrupted', status: 'Interrupted', input: 'two' },
+        ],
+      }),
+      'utf8',
+    );
+
+    const imported = await importFromSource({
+      source: 'inspect-ai',
+      inputPath,
+      outPath,
+    });
+
+    expect(imported.rowCount).toBe(2);
+
+    const reportRaw = await readFile(outPath, 'utf8');
+    const validated = validateEvalReport(JSON.parse(reportRaw) as unknown);
+    expect(validated.ok).toBe(true);
+    if (!validated.ok) return;
+
+    expect(validated.report.rows).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: 'sample-cancelled',
+          passed: false,
+          reason: 'Inspect sample status: cancelled',
+          score: 0,
+        }),
+        expect.objectContaining({
+          id: 'sample-interrupted',
+          passed: false,
+          reason: 'Inspect sample status: interrupted',
+          score: 0,
+        }),
+      ]),
+    );
+  });
 });

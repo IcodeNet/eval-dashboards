@@ -835,6 +835,7 @@ type InspectAiSample = {
   id?: string | number;
   sample_id?: string | number;
   epoch?: number;
+  status?: string;
   input?: unknown;
   target?: unknown;
   output?: unknown;
@@ -857,7 +858,8 @@ type InspectAiEvalLog = {
 
 
 const LANGSMITH_PASS_STATUS = new Set(['success', 'succeeded', 'completed', 'ok']);
-const LANGSMITH_FAIL_STATUS = new Set(['error', 'failed', 'failure']);
+const LANGSMITH_FAIL_STATUS = new Set(['error', 'failed', 'failure', 'cancelled', 'canceled', 'interrupted', 'aborted']);
+const INSPECT_AI_FAIL_STATUS = new Set(['cancelled', 'canceled', 'interrupted', 'aborted', 'failed', 'error']);
 
 const langsmithRows = (source: unknown, fallbackSuite: string): RunnerEvalCaseResult[] => {
   const list = resolveRowsContainer(source, {
@@ -877,10 +879,12 @@ const langsmithRows = (source: unknown, fallbackSuite: string): RunnerEvalCaseRe
     if (typeof row.pass === 'boolean') signals.push({ source: 'pass', value: row.pass });
     if (typeof row.passed === 'boolean') signals.push({ source: 'passed', value: row.passed });
     if (typeof row.success === 'boolean') signals.push({ source: 'success', value: row.success });
-    if (typeof row.status === 'string') {
-      const status = row.status.trim().toLowerCase();
-      if (LANGSMITH_PASS_STATUS.has(status)) successfulStatus = true;
-      if (LANGSMITH_FAIL_STATUS.has(status)) signals.push({ source: 'status', value: false });
+    const normalizedStatus = typeof row.status === 'string' ? row.status.trim().toLowerCase() : undefined;
+    if (normalizedStatus) {
+      if (LANGSMITH_PASS_STATUS.has(normalizedStatus)) successfulStatus = true;
+      if (LANGSMITH_FAIL_STATUS.has(normalizedStatus)) {
+        signals.push({ source: 'status', value: false });
+      }
     }
     if (row.error !== undefined && row.error !== null) {
       signals.push({ source: 'error', value: false });
@@ -970,6 +974,9 @@ const langsmithRows = (source: unknown, fallbackSuite: string): RunnerEvalCaseRe
 
     if (reason === undefined && row.error !== undefined && row.error !== null) {
       reason = typeof row.error === 'string' ? row.error : stringifyIfObject(row.error);
+    }
+    if (reason === undefined && normalizedStatus && LANGSMITH_FAIL_STATUS.has(normalizedStatus)) {
+      reason = `LangSmith run status: ${normalizedStatus}`;
     }
 
     return {
@@ -1207,8 +1214,12 @@ const inspectAiRows = (source: unknown, fallbackSuite: string): RunnerEvalCaseRe
       }
     }
 
+    const normalizedStatus = typeof sample.status === 'string' ? sample.status.trim().toLowerCase() : undefined;
+
     let passed: boolean | undefined;
     if (sample.error !== undefined && sample.error !== null) {
+      passed = false;
+    } else if (normalizedStatus && INSPECT_AI_FAIL_STATUS.has(normalizedStatus)) {
       passed = false;
     } else if (scoreValues.length > 0) {
       passed = scoreValues.every((value) => value >= RAGAS_METRIC_PASS_THRESHOLD);
@@ -1244,6 +1255,11 @@ const inspectAiRows = (source: unknown, fallbackSuite: string): RunnerEvalCaseRe
           ? sample.error.message
           : undefined;
 
+    const statusReason =
+      errorReason === undefined && normalizedStatus && INSPECT_AI_FAIL_STATUS.has(normalizedStatus)
+        ? `Inspect sample status: ${normalizedStatus}`
+        : undefined;
+
     return {
       id: rowLabel,
       suite,
@@ -1253,7 +1269,7 @@ const inspectAiRows = (source: unknown, fallbackSuite: string): RunnerEvalCaseRe
       output: stringifyIfObject(sample.output),
       expected: stringifyIfObject(sample.target),
       score: averageScore,
-      reason: errorReason ?? (scoreReason ? `Inspect scores: ${scoreReason}` : undefined),
+      reason: errorReason ?? statusReason ?? (scoreReason ? `Inspect scores: ${scoreReason}` : undefined),
       metadata: {
         provenance: {
           source: 'custom',

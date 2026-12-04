@@ -167,6 +167,8 @@ it.each([
   [{ status: 'completed', score: 0.9 }, true],
   [{ status: 'completed' }, true],
   [{ status: 'failed', score: 0.9 }, false],
+  [{ status: 'cancelled' }, false],
+  [{ status: 'interrupted' }, false],
 ])('uses evaluation evidence before successful execution status: %j', async (row, passed) => {
   const dir = await createTempDir();
   const inputPath = path.join(dir, 'input.json');
@@ -192,4 +194,32 @@ it.each([
   if (result.ok) {
     expect(result.report.rows[0]).toEqual(expect.objectContaining({ passed: false, score: 0.2, category: 'safety' }));
   }
+});
+
+
+it('maps cancelled/canceled/interrupted statuses to failed rows with explicit reason', async () => {
+  const dir = await createTempDir();
+  const inputPath = path.join(dir, 'input.json');
+  const outPath = path.join(dir, 'report.json');
+  await writeFile(
+    inputPath,
+    JSON.stringify({
+      runs: [
+        { id: 'run-cancelled', status: 'cancelled' },
+        { id: 'run-canceled', status: 'canceled' },
+        { id: 'run-interrupted', status: 'interrupted' },
+      ],
+    }),
+  );
+
+  await importFromSource({ source: 'langsmith', inputPath, outPath });
+  const result = validateEvalReport(JSON.parse(await readFile(outPath, 'utf8')) as unknown);
+  expect(result.ok).toBe(true);
+  if (!result.ok) return;
+
+  expect(result.report.rows).toEqual([
+    expect.objectContaining({ id: 'run-cancelled', passed: false, reason: 'LangSmith run status: cancelled' }),
+    expect.objectContaining({ id: 'run-canceled', passed: false, reason: 'LangSmith run status: canceled' }),
+    expect.objectContaining({ id: 'run-interrupted', passed: false, reason: 'LangSmith run status: interrupted' }),
+  ]);
 });

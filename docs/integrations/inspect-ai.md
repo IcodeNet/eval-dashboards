@@ -32,9 +32,11 @@ Inspect defaults to `.eval` binary logs, so export JSON first with `inspect log 
 - `question` from `sample.description` (fallback: `eval.description`).
 - pass/fail from sample signals:
   - `sample.error` present -> fail
+  - `sample.status` in `cancelled|canceled|interrupted|aborted|failed|error` -> fail
   - otherwise every numeric/boolean score must clear `>= 0.5` (booleans map to 1/0); a true score never overrides another scorer's failure
   - `score` is the arithmetic mean, for display only; pass/fail uses every scorer, not the mean
   - no usable score or error -> invalid import (exit 2), with the row and suite named
+- failure reason fallback for status-only rows: `Inspect sample status: <status>`
 - `metadata.inspectEvalId` keeps `eval.eval_id` when present.
 
 ## Current limitations
@@ -61,5 +63,7 @@ Related risks: [integration risk register](./risk-register.md). Check source sco
 
 - Inspect release `0.3.278` notes: tasks and samples now carry `description` in eval logs (`evals_df()` / `samples_df()`).
   - https://github.com/UKGovernmentBEIS/inspect_ai/releases/tag/0.3.278
+- Inspect release `0.3.293` notes: control-plane cancellation became first-class (`inspect ctl` can cancel not-yet-started tasks; sample-cancel edge cases fixed), so status-only cancellation rows need deterministic import mapping.
+  - https://github.com/UKGovernmentBEIS/inspect_ai/releases/tag/0.3.293
 - Inspect log format docs (`.eval` default and JSON dump path):
   - https://inspect.aisi.org.uk/eval-logs.html
