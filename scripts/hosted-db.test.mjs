@@ -14,6 +14,10 @@ import { tsImport } from 'tsx/esm/api';
 const { createArtifactIntakeHandler } = await tsImport('../hosted/ingestion/http.ts', import.meta.url);
 const { privateArtifactFiles } = await tsImport('../hosted/ingestion/private-blobs.ts', import.meta.url);
 const { postgresArtifactAcceptance } = await tsImport('../hosted/ingestion/store.ts', import.meta.url);
+const { createArtifactIndexer } = await tsImport('../hosted/workers/processor.ts', import.meta.url);
+const { buildArtifactIndex } = await tsImport('../hosted/workers/index-facts.ts', import.meta.url);
+const { evaluateReportPolicy } = await tsImport('../src/gates/evaluate-policy.ts', import.meta.url);
+const { analyzeRun } = await tsImport('../src/analytics/run-analytics.ts', import.meta.url);
 const { generateApiCredentialSecret, authenticateApiCredential } = await tsImport('../hosted/auth/api-credentials.ts', import.meta.url);
 
 // Pinned official multi-platform PostgreSQL integration image. The
@@ -89,6 +93,7 @@ before(async () => {
   sql(readFileSync(new URL('../hosted/postgres/migrations/002-api-credentials.sql', import.meta.url), 'utf8'), undefined, 'eval_hosted_migration_test');
   sql(readFileSync(new URL('../hosted/postgres/migrations/003-artifact-intake.sql', import.meta.url), 'utf8'), undefined, 'eval_hosted_migration_test');
   sql(readFileSync(new URL('../hosted/postgres/migrations/004-worker-leases.sql', import.meta.url), 'utf8'), undefined, 'eval_hosted_migration_test');
+  sql(readFileSync(new URL('../hosted/postgres/migrations/005-artifact-index.sql', import.meta.url), 'utf8'), undefined, 'eval_hosted_migration_test');
   sql('CREATE ROLE eval_hosted_auth_test_login LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS; GRANT eval_hosted_auth_lookup TO eval_hosted_auth_test_login');
   sql('CREATE ROLE eval_hosted_test_login LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS; GRANT eval_hosted_app TO eval_hosted_test_login');
   console.log(`Migrations applied as ${sql('SELECT current_user', undefined, 'eval_hosted_migration_test')}; non-superuser database owner with CREATEROLE.`);
@@ -217,7 +222,7 @@ test('global identity records and schema changes are not granted to the applicat
 });
 test('migration reapply fails transactionally and preserves existing artifacts', () => {
   sql(readFileSync(new URL('../hosted/postgres/migrations/001-storage-foundation.sql', import.meta.url), 'utf8'), '42710', 'eval_hosted_migration_test');
-  assert.equal(sql('SELECT version FROM eval_hosted.schema_migrations ORDER BY version'), '1\n2\n3\n4');
+  assert.equal(sql('SELECT version FROM eval_hosted.schema_migrations ORDER BY version'), '1\n2\n3\n4\n5');
   assert.equal(sql('SELECT count(*) FROM eval_hosted.artifacts'), '3');
 });
 
@@ -294,7 +299,7 @@ test('lookup ignores caller search path and temporary table shadows', () => {
 });
 test('credential migration reapply rolls back without changing migration history', () => {
   sql(readFileSync(new URL('../hosted/postgres/migrations/002-api-credentials.sql', import.meta.url), 'utf8'), '42710', 'eval_hosted_migration_test');
-  assert.equal(sql('SELECT version FROM eval_hosted.schema_migrations ORDER BY version'), '1\n2\n3\n4');
+  assert.equal(sql('SELECT version FROM eval_hosted.schema_migrations ORDER BY version'), '1\n2\n3\n4\n5');
 });
 
 test('a separately connected lookup login resolves an active key without owner privileges', () => {
@@ -407,7 +412,7 @@ test('intake scoping, restricted privileges, invalid metadata and rollback remai
   assert.equal(scoped(tenantA, projectA, "SELECT count(*) FROM eval_hosted.artifacts WHERE external_run_id='rolled-back-intake'"), '0');
   assert.equal(scoped(tenantA, projectA, "SELECT count(*) FROM eval_hosted.idempotency_records WHERE request_key='rolled-back-intake'"), '0');
   sql(readFileSync(new URL('../hosted/postgres/migrations/003-artifact-intake.sql', import.meta.url), 'utf8'), '42723', 'eval_hosted_migration_test');
-  assert.equal(sql('SELECT version FROM eval_hosted.schema_migrations ORDER BY version'), '1\n2\n3\n4');
+  assert.equal(sql('SELECT version FROM eval_hosted.schema_migrations ORDER BY version'), '1\n2\n3\n4\n5');
 });
 test('real HTTP intake validates bytes, persists private files and returns durable PostgreSQL receipts', async () => {
   const root = await mkdtemp(join(tmpdir(), 'eval-hosted-http-'));
@@ -613,6 +618,177 @@ test('worker metadata validation, lookup-role denial and migration rollback rema
   appSql(finishCall(project,job,'retry',null,'TEMP_IO',3601),'22023');
   assert.deepEqual(JSON.parse(appSql(claimCall(projectB,60,tenantA))),[]);
   sql(readFileSync(new URL('../hosted/postgres/migrations/004-worker-leases.sql',import.meta.url),'utf8'),'42701','eval_hosted_migration_test');
-  assert.equal(sql('SELECT version FROM eval_hosted.schema_migrations ORDER BY version'),'1\n2\n3\n4');
+  assert.equal(sql('SELECT version FROM eval_hosted.schema_migrations ORDER BY version'),'1\n2\n3\n4\n5');
   console.log('Worker leases: concurrent claims distinct; locked work skipped; expired-token writes denied; backoff and three-attempt cap enforced; completed processing may carry failed quality.');
+});
+
+// The worker adapter uses its real SQL and bound values contract. This transport
+// only substitutes synthetic test values through PREPARE/EXECUTE in local psql.
+const indexQuery = async (text, values) => {
+  try {
+    const rows=JSON.parse(appSql(`PREPARE worker_query AS SELECT coalesce(json_agg(r),'[]'::json) FROM (${text}) r;
+      EXECUTE worker_query(${values.map(literal).join(',')})`));
+    return { rows };
+  } catch (error) {
+    const code=String(error.message).match(/ERROR:  ([A-Z0-9]{5}):/)?.[1];
+    throw Object.assign(new Error('Synthetic database query failed'),{code});
+  }
+};
+const indexFixture = async (mutate=()=>undefined, rawBytes) => {
+  const project=randomUUID(), root=await mkdtemp(join(tmpdir(),'eval-index-db-'));
+  sql(`INSERT INTO eval_hosted.projects(tenant_id,id,name) VALUES('${tenantA}','${project}','Synthetic indexing')`);
+  const report=JSON.parse(readFileSync(new URL('../examples/basic-json/run-001.json',import.meta.url),'utf8'));
+  report.run.id='indexed-run'; mutate(report);
+  const bytes=rawBytes??Buffer.from(JSON.stringify(report));
+  const sha256=await privateArtifactFiles(root)({tenantId:tenantA,projectId:project},bytes);
+  const receipt=JSON.parse(appSql(intakeCall(tenantA,project,report.run.id,1,sha256,'index-delivery',bytes.length)));
+  return {root,project,report,bytes,sha256,receipt,
+    run:(overrides={})=>createArtifactIndexer({query:indexQuery,scope:{tenantId:tenantA,projectId:project},root,...overrides})(),
+    cleanup:()=>rm(root,{recursive:true,force:true})};
+};
+const publishCall = (project,job,facts,token=job.lease_token,tenant=tenantA) =>
+  `SELECT eval_hosted.publish_artifact_index(${[tenant,project,job.job_id,token].map(literal).join(',')},${literal(JSON.stringify(facts))}::jsonb)`;
+
+test('indexer persists shared facts with unknown telemetry and completes one queued job', async () => {
+  const f=await indexFixture();
+  try {
+    assert.deepEqual(await f.run(),{status:'completed',jobId:f.receipt.job_id});
+    assert.deepEqual(await f.run(),{status:'idle'});
+    const stored=JSON.parse(scoped(tenantA,f.project,'SELECT row_to_json(r) FROM eval_hosted.indexed_runs r'));
+    assert.equal(stored.quality_status,'not-evaluated'); assert.equal(stored.row_count,3);
+    assert.deepEqual(stored.analytics,JSON.parse(JSON.stringify(analyzeRun(f.report))));
+    assert.equal(stored.analytics.telemetry.cost.measured,0); assert.equal(stored.analytics.telemetry.cost.sum,undefined);
+    assert.equal(scoped(tenantA,f.project,'SELECT count(*) FROM eval_hosted.indexed_rows WHERE cost_usd IS NULL AND total_tokens IS NULL AND duration_ms IS NULL'),'3');
+    assert.equal(scoped(tenantA,f.project,"SELECT state || ':' || quality_status FROM eval_hosted.ingestion_jobs"),'completed:not-evaluated');
+    assert.equal(scoped(tenantB,projectB,'SELECT count(*) FROM eval_hosted.indexed_runs'),'0');
+    assert.equal(scoped(tenantB,projectB,'SELECT count(*) FROM eval_hosted.indexed_rows'),'0');
+    assert.equal(appSql('SELECT count(*) FROM eval_hosted.indexed_runs'),'0');
+    for (const table of ['indexed_runs','indexed_rows']) {
+      authSql(`SELECT * FROM eval_hosted.${table}`,'42501');
+      scoped(tenantA,f.project,`DELETE FROM eval_hosted.${table}`,'42501');
+      scoped(tenantA,f.project,`UPDATE eval_hosted.${table} SET tenant_id=tenant_id`,'42501');
+    }
+    assert.equal(sql("SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='eval_hosted' AND c.relname IN ('indexed_runs','indexed_rows') AND c.relrowsecurity AND c.relforcerowsecurity"),'2');
+  } finally {await f.cleanup();}
+});
+test('indexing policy decisions match the complete portable evaluator and retain their version', async () => {
+  const f=await indexFixture(report=>{report.rows[0].passed=false;report.rows[0].severity='critical';});
+  const policy={id:'deployment',version:'v1',gateConfig:{minPassRate:0,zeroCritical:true}};
+  try {
+    assert.equal((await f.run({policy})).status,'completed');
+    const stored=JSON.parse(scoped(tenantA,f.project,'SELECT row_to_json(r) FROM eval_hosted.indexed_runs r'));
+    assert.deepEqual(stored.gate_decision,evaluateReportPolicy({current:f.report,gateConfig:policy.gateConfig}).gateDecision);
+    assert.equal(stored.quality_status,'failed');assert.deepEqual(stored.policy_snapshot,policy);
+    assert.equal(scoped(tenantA,f.project,"SELECT state || ':' || quality_status FROM eval_hosted.ingestion_jobs"),'completed:failed');
+  } finally {await f.cleanup();}
+});
+test('index facts preserve duplicate case IDs and intentional negative observations', async () => {
+  const f=await indexFixture(report=>{
+    report.rows=[{...report.rows[0],id:'same-id',passed:false,expectedOutcome:'fail'},{...report.rows[0],id:'same-id'}];
+    report.suites=[{id:'answer-quality',name:'Answer quality',total:2,passed:1,failed:1}];delete report.suiteManifests;delete report.rubricContracts;
+  });
+  try {
+    assert.equal((await f.run()).status,'completed');
+    assert.equal(scoped(tenantA,f.project,"SELECT count(*) || ':' || count(DISTINCT row_id) || ':' || count(*) FILTER (WHERE matched_expectation) FROM eval_hosted.indexed_rows"),'2:1:2');
+    assert.equal(scoped(tenantA,f.project,'SELECT row_count || \':\' || passed_count || \':\' || matched_count FROM eval_hosted.indexed_runs'),'2:1:2');
+  } finally {await f.cleanup();}
+});
+test('stale index publishers cannot write facts or overwrite the current attempt', async () => {
+  const f=await indexFixture();
+  try {
+    const first=claim(f.project),facts=buildArtifactIndex(f.report,{sha256:f.sha256,revision:1});
+    expire(f.project,first);const second=claim(f.project);
+    assert.equal(appSql(publishCall(f.project,first,facts)),'f');
+    assert.equal(scoped(tenantA,f.project,'SELECT count(*) FROM eval_hosted.indexed_runs'),'0');
+    assert.equal(appSql(publishCall(f.project,second,facts)),'t');
+    assert.equal(appSql(publishCall(f.project,first,facts)),'f');
+    assert.equal(scoped(tenantA,f.project,'SELECT count(*) FROM eval_hosted.indexed_runs'),'1');
+    assert.equal(appSql(publishCall(projectB,second,facts,second.lease_token,tenantB)),'f');
+  } finally {await f.cleanup();}
+});
+test('lease loss during fact insertion rolls back all facts and completion together', async () => {
+  const f=await indexFixture();
+  sql(`CREATE FUNCTION eval_hosted.test_expire_index_lease() RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN UPDATE eval_hosted.ingestion_jobs SET lease_expires_at=started_at+interval '1 microsecond'
+      WHERE tenant_id=NEW.tenant_id AND project_id=NEW.project_id AND artifact_id=NEW.artifact_id; RETURN NEW; END $$;
+    CREATE TRIGGER test_expire_index_lease BEFORE INSERT ON eval_hosted.indexed_rows
+      FOR EACH ROW EXECUTE FUNCTION eval_hosted.test_expire_index_lease()`);
+  try {
+    const job=claim(f.project),facts=buildArtifactIndex(f.report,{sha256:f.sha256,revision:1});
+    appSql(publishCall(f.project,job,facts),'EVD02');
+    assert.equal(scoped(tenantA,f.project,'SELECT count(*) FROM eval_hosted.indexed_runs'),'0');
+    assert.equal(scoped(tenantA,f.project,'SELECT count(*) FROM eval_hosted.indexed_rows'),'0');
+    assert.equal(scoped(tenantA,f.project,'SELECT state FROM eval_hosted.ingestion_jobs'),'running');
+  } finally {
+    sql('DROP TRIGGER test_expire_index_lease ON eval_hosted.indexed_rows;DROP FUNCTION eval_hosted.test_expire_index_lease()');
+    await f.cleanup();
+  }
+});
+test('fact-write failures and wrong metadata cannot produce a completed job', async () => {
+  const f=await indexFixture();
+  try {
+    const job=claim(f.project),facts=buildArtifactIndex(f.report,{sha256:f.sha256,revision:1});
+    appSql(publishCall(f.project,job,{...facts,runId:'wrong'}),'22023');
+    appSql(publishCall(f.project,job,{...facts,rows:[{...facts.rows[0],id:null},...facts.rows.slice(1)]}),'23502');
+    assert.equal(scoped(tenantA,f.project,'SELECT count(*) FROM eval_hosted.indexed_runs'),'0');
+    assert.equal(scoped(tenantA,f.project,'SELECT state FROM eval_hosted.ingestion_jobs'),'running');
+    authSql(publishCall(f.project,job,facts),'42501');
+    const changed=structuredClone(facts);changed.summary.total+=1;
+    appSql(publishCall(f.project,job,changed),'22023');
+    changed.summary.total-=1;changed.summary.passed=0;
+    appSql(publishCall(f.project,job,changed),'22023');
+    sql(readFileSync(new URL('../hosted/postgres/migrations/005-artifact-index.sql',import.meta.url),'utf8'),'42P07','eval_hosted_migration_test');
+    assert.equal(sql('SELECT version FROM eval_hosted.schema_migrations ORDER BY version'),'1\n2\n3\n4\n5');
+  } finally {await f.cleanup();}
+});
+test('corrupt sources fail processing, while missing sources retry within the attempt cap', async () => {
+  const corrupt=await indexFixture(),missing=await indexFixture();
+  try {
+    const {writeFile}=await import('node:fs/promises');
+    await writeFile(join(corrupt.root,'artifacts',tenantA,corrupt.project,corrupt.sha256),Buffer.alloc(corrupt.bytes.length,0x78));
+    assert.equal((await corrupt.run()).code,'SOURCE_DIGEST_MISMATCH');
+    assert.equal(scoped(tenantA,corrupt.project,"SELECT state || ':' || error_code || ':' || (quality_status IS NULL)::text FROM eval_hosted.ingestion_jobs"),'failed:SOURCE_DIGEST_MISMATCH:true');
+    await rm(join(missing.root,'artifacts',tenantA,missing.project,missing.sha256));
+    for(let i=0;i<3;i++) assert.equal((await missing.run({retryDelaySeconds:0})).code,'SOURCE_UNAVAILABLE');
+    assert.equal(scoped(tenantA,missing.project,"SELECT state || ':' || error_code FROM eval_hosted.ingestion_jobs"),'failed:RETRY_EXHAUSTED');
+    assert.equal(scoped(tenantA,missing.project,'SELECT count(*) FROM eval_hosted.indexed_runs'),'0');
+  } finally {await corrupt.cleanup();await missing.cleanup();}
+});
+test('source JSON is revalidated and unsupported index text cannot masquerade as eval failure', async () => {
+  const invalid=await indexFixture(undefined,Buffer.from('{}'));
+  const nul=await indexFixture(report=>{report.rows[0].id='case\u0000id';});
+  const evidence=await indexFixture(report=>{report.rows[0].output='private\u0000evidence';});
+  try {
+    assert.equal((await invalid.run()).code,'ARTIFACT_INVALID');
+    assert.equal((await nul.run()).code,'INDEX_ENCODING_UNSUPPORTED');
+    assert.equal(scoped(tenantA,nul.project,"SELECT state || ':' || (quality_status IS NULL)::text FROM eval_hosted.ingestion_jobs"),'failed:true');
+    assert.equal((await evidence.run()).status,'completed');
+    assert.equal(scoped(tenantA,nul.project,'SELECT count(*) FROM eval_hosted.indexed_runs'),'0');
+  } finally {await invalid.cleanup();await nul.cleanup();await evidence.cleanup();}
+});
+test('real HTTP upload progresses from queued receipt to indexed completion and retry sees that same job', async () => {
+  const f=await indexFixture();
+  // Use a fresh scope; indexFixture's first artifact demonstrates exact replay through HTTP too.
+  const {token,secretSha256}=generateApiCredentialSecret();
+  sql(credentialFixture.replaceAll(projectA,f.project));
+  sql(`UPDATE eval_hosted.api_credentials SET secret_sha256=decode('${secretSha256.toString('hex')}','hex')`);
+  const lookup=async hash=>JSON.parse(authSql(`SELECT coalesce(json_agg(r),'[]'::json) FROM eval_hosted.resolve_api_credential(decode('${hash.toString('hex')}','hex')) r`));
+  const server=createServer(createArtifactIntakeHandler({lookup,saveBytes:privateArtifactFiles(f.root),accept:postgresArtifactAcceptance(indexQuery)}));
+  try {
+    await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+    const post=async()=>{
+      const response=await fetch(`http://127.0.0.1:${server.address().port}/v1/projects/${f.project}/artifacts`,{
+        method:'POST',headers:{authorization:`Bearer ${token}`,'content-type':'application/json','idempotency-key':'index-delivery'},body:f.bytes});
+      assert.equal(response.status,202);return response.json();
+    };
+    const before=await post();assert.equal(before.processingStatus,'queued');
+    assert.equal((await f.run()).status,'completed');
+    const after=await post();assert.equal(after.processingStatus,'completed');
+    assert.equal(after.artifactId,before.artifactId);assert.equal(after.jobId,before.jobId);assert.equal(after.replayed,true);
+    assert.equal(scoped(tenantA,f.project,'SELECT count(*) FROM eval_hosted.indexed_runs'),'1');
+    console.log('HTTP-to-indexer: queued receipt -> verified private source -> fenced indexed completion; exact replay keeps artifact/job; quality remains not-evaluated without configured policy.');
+  } finally {
+    server.closeAllConnections();await new Promise(resolve=>server.close(resolve));await f.cleanup();
+    sql(`DELETE FROM eval_hosted.api_credentials WHERE account_id='${accountA}';DELETE FROM eval_hosted.memberships WHERE account_id IN ('${accountA}','${accountB}');DELETE FROM eval_hosted.accounts WHERE id IN ('${accountA}','${accountB}')`);
+  }
 });

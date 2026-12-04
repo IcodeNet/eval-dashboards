@@ -1,9 +1,10 @@
 # Durable ingestion worker leases — private source
 
 Migration `004-worker-leases.sql` adds the database coordination protocol for
-ingestion workers. It is MIT licensed and needs no paid queue. It does not install
-an indexing worker, scheduler or hosted deployment. The portable npm package
-is database-free.
+ingestion workers. Migration `005-artifact-index.sql` and `processor.ts` add an
+artifact indexing worker that uses it. Both are MIT licensed and need no paid
+queue. There is no scheduler or hosted deployment. The portable npm package is
+database-free.
 
 ## Verify it
 
@@ -13,7 +14,7 @@ From the repository root with local Docker running:
 pnpm test:hosted-db
 ```
 
-The test harness applies migrations 001–004 as a non-superuser owner, then
+The test harness applies migrations 001–005 as a non-superuser owner, then
 uses restricted application/lookup logins. Real concurrent connections verify
 distinct claims, skipping locked work, stale-token denial, heartbeat, delayed
 retries, the attempt cap, transaction rollback and context restoration. It
@@ -89,15 +90,23 @@ all worker transitions must use this protocol. Fencing protects cooperating
 workers from stale writes; it does not protect against a compromised SQL login
 that bypasses the functions. No per-tenant public worker RPC is exposed.
 
+## Index one artifact
+
+`createArtifactIndexer(options)` in `processor.ts` returns a function. Each call
+claims one job, reads
+its private source file with size and SHA-256 checks (`source.ts`), revalidates
+the eval-report/v1 artifact and builds its facts with the same summary,
+analytics and gate functions as the portable package (`index-facts.ts`). It
+publishes the facts and completes the job in one transaction, only under the
+active lease: a stale worker cannot write facts or overwrite a newer attempt,
+and losing the lease mid-write rolls back both. A corrupt source fails the job;
+a missing one is retried within the attempt cap. The worker never runs evals or
+calls a model. Each call handles one item; the service supplies scheduling.
+
 ## Planned work
 
-An indexing worker must read private source files with byte/digest verification,
-revalidate artifacts, index their facts, and atomically publish results only
-under the active lease. Do not write indexed facts before an unfenced status
-update: stale workers must not overwrite a new attempt. Heartbeat scheduling,
-process shutdown, error classification, retention and service observability are
-also planned. Pure artifact processing may repeat; do not run evals or call LLMs
-from this indexing worker.
+Heartbeat scheduling, process shutdown, error classification, retention and
+service observability are planned.
 
 References: [PostgreSQL row locking](https://www.postgresql.org/docs/17/sql-select.html#SQL-FOR-UPDATE-SHARE),
 [clock semantics](https://www.postgresql.org/docs/17/functions-datetime.html#FUNCTIONS-DATETIME-CURRENT).

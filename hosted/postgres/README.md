@@ -178,5 +178,13 @@ Apply `004-worker-leases.sql` after 001–003. It adds per-job attempt policy,
 retry readiness and categorical failure history, with scoped atomic claim,
 heartbeat and settlement functions. See [worker operations and limits](../workers/README.md).
 The integration harness applies all four migrations and verifies real competing
-workers, stale leases, retry exhaustion and rollback. Artifact indexing and the
-hosted service are planned; no portable dependency is added.
+workers, stale leases, retry exhaustion and rollback. The hosted service is
+planned; no portable dependency is added.
+
+## Artifact indexing — source only
+
+Apply `005-artifact-index.sql` after 001–004. It adds tables for each indexed
+run and its rows, written only by a worker holding the job's active lease. See
+[index one artifact](../workers/README.md#index-one-artifact). The integration
+harness applies all five migrations and verifies fenced publishing, rollback on
+lease loss and source revalidation.
